@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { tienda, productos } from './productos'
 import Foto from './Foto.vue'
 
@@ -7,14 +7,37 @@ const categorias = ['Todo', ...new Set(productos.map(p => p.categoria))]
 const activa = ref('Todo')
 const visibles = computed(() => productos.filter(p => activa.value === 'Todo' || p.categoria === activa.value))
 const detalle = ref(null)
-const pedido = ref([])
+
+// Carrito guardado en el navegador del comprador: { idProducto: cantidad }
+const leer = () => {
+  try { return JSON.parse(localStorage.getItem('carrito')) || {} } catch { return {} }
+}
+const carrito = ref(leer())
+const abierto = ref(false)
+const cliente = ref('')
+watch(carrito, v => {
+  try { localStorage.setItem('carrito', JSON.stringify(v)) } catch {}
+}, { deep: true })
+
+const items = computed(() => productos.filter(p => carrito.value[p.id]).map(p => ({ ...p, cantidad: carrito.value[p.id] })))
+const unidades = computed(() => items.value.reduce((s, p) => s + p.cantidad, 0))
+const total = computed(() => items.value.reduce((s, p) => s + p.precio * p.cantidad, 0))
+
+const cambiar = (id, n) => {
+  const cantidad = (carrito.value[id] || 0) + n
+  if (cantidad > 0) carrito.value[id] = cantidad
+  else delete carrito.value[id]
+}
+const vaciar = () => carrito.value = {}
 
 const precio = v => v ? new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(v) : 'Consultar precio'
-const alternar = p => pedido.value = pedido.value.includes(p) ? pedido.value.filter(x => x !== p) : [...pedido.value, p]
-const enlace = computed(() => {
-  const lista = pedido.value.map(p => `- ${p.nombre}`).join('\n')
-  const texto = lista ? `Hola, quiero pedir:\n${lista}` : 'Hola, vi tu catálogo y quiero información'
-  return `https://wa.me/${tienda.whatsapp}?text=${encodeURIComponent(texto)}`
+
+const whatsapp = texto => `https://wa.me/${tienda.whatsapp}?text=${encodeURIComponent(texto)}`
+const saludo = whatsapp('Hola, vi tu catálogo y quiero información')
+const enlacePedido = computed(() => {
+  const lista = items.value.map(p => `- ${p.cantidad} x ${p.nombre}: ${precio(p.precio * p.cantidad)}`).join('\n')
+  const quien = cliente.value.trim() ? `, soy ${cliente.value.trim()}` : ''
+  return whatsapp(`Hola${quien}. Quiero hacer este pedido:\n${lista}\n\nTotal: ${precio(total.value)}`)
 })
 </script>
 
@@ -22,8 +45,7 @@ const enlace = computed(() => {
   <header class="mx-auto grid min-h-screen max-w-6xl items-center gap-10 px-6 py-12 md:grid-cols-2">
     <div>
       <h1 class="entra font-titulo text-6xl leading-none md:text-8xl">Belleza que se elige contigo</h1>
-      <p class="entra mt-6 text-lg" style="animation-delay:.2s">Productos Yanbal con la asesoría de {{ tienda.nombre }}.
-      </p>
+      <p class="entra mt-6 text-lg" style="animation-delay:.2s">Productos Yanbal con la asesoría de {{ tienda.nombre }}.</p>
       <a href="#catalogo"
         class="entra mt-8 inline-block rounded-full bg-ciruela px-8 py-4 text-nube transition hover:scale-105 hover:bg-frambuesa"
         style="animation-delay:.4s">Ver productos</a>
@@ -57,13 +79,15 @@ const enlace = computed(() => {
           </button>
           <h3 class="mt-3 font-titulo text-2xl">{{ p.nombre }}</h3>
           <p class="my-1 line-clamp-3 text-sm opacity-80">{{ p.detalle }}</p>
-
           <p class="text-sm">{{ precio(p.precio) }}</p>
-          <button @click="alternar(p)"
-            class="mt-2 rounded-full px-4 py-2 text-sm font-semibold transition active:scale-90"
-            :class="pedido.includes(p) ? 'bg-frambuesa text-nube' : 'bg-petalo'">
-            {{ pedido.includes(p) ? 'Agregado ✓' : 'Agregar' }}
-          </button>
+
+          <button v-if="!carrito[p.id]" @click="cambiar(p.id, 1)"
+            class="mt-2 rounded-full bg-petalo px-4 py-2 text-sm font-semibold transition active:scale-90">Agregar</button>
+          <div v-else class="mt-2 inline-flex items-center gap-3 rounded-full bg-frambuesa px-2 py-1 text-nube">
+            <button class="h-8 w-8 text-xl" aria-label="Quitar uno" @click="cambiar(p.id, -1)">−</button>
+            <span class="font-semibold">{{ carrito[p.id] }}</span>
+            <button class="h-8 w-8 text-xl" aria-label="Agregar uno" @click="cambiar(p.id, 1)">+</button>
+          </div>
         </div>
       </article>
     </TransitionGroup>
@@ -74,10 +98,54 @@ const enlace = computed(() => {
     <p class="mt-3">{{ tienda.nombre }}, venta de productos Yanbal</p>
   </footer>
 
-  <a v-if="tienda.whatsapp" :href="enlace" target="_blank" rel="noopener"
+  <button v-if="unidades" @click="abierto = true"
+    class="fixed bottom-5 right-5 z-20 rounded-full bg-ciruela px-6 py-4 font-semibold text-nube shadow-xl transition hover:scale-105">
+    🛒 Ver carrito ({{ unidades }})
+  </button>
+  <a v-else :href="saludo" target="_blank" rel="noopener"
     class="fixed bottom-5 right-5 z-20 rounded-full bg-[#0b7a43] px-6 py-4 font-semibold text-white shadow-xl transition hover:scale-105">
-    {{ pedido.length ? `Enviar pedido (${pedido.length})` : 'Escríbeme por WhatsApp' }}
+    Escríbeme por WhatsApp
   </a>
+
+  <Transition name="modal">
+    <div v-if="abierto" class="fixed inset-0 z-40 flex justify-end bg-ciruela/70" @click.self="abierto = false">
+      <aside class="h-full w-full max-w-sm overflow-auto bg-nube p-5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-titulo text-3xl">Tu carrito</h3>
+          <button class="rounded-full bg-petalo px-4 py-2 text-sm" @click="abierto = false">Cerrar</button>
+        </div>
+
+        <p v-if="!items.length" class="mt-6">Todavía no has agregado productos.</p>
+
+        <template v-else>
+          <ul class="mt-4 divide-y divide-ciruela/10">
+            <li v-for="p in items" :key="p.id" class="flex items-center justify-between gap-3 py-3">
+              <div>
+                <p class="font-semibold">{{ p.nombre }}</p>
+                <p class="text-sm opacity-70">{{ precio(p.precio * p.cantidad) }}</p>
+              </div>
+              <div class="flex shrink-0 items-center gap-2 rounded-full bg-petalo px-2">
+                <button class="h-9 w-8 text-xl" aria-label="Quitar uno" @click="cambiar(p.id, -1)">−</button>
+                <span>{{ p.cantidad }}</span>
+                <button class="h-9 w-8 text-xl" aria-label="Agregar uno" @click="cambiar(p.id, 1)">+</button>
+              </div>
+            </li>
+          </ul>
+
+          <p class="mt-4 flex justify-between text-lg font-semibold">
+            <span>Total</span><span>{{ precio(total) }}</span>
+          </p>
+          <input v-model="cliente" placeholder="Tu nombre"
+            class="mt-4 w-full rounded-full border border-ciruela/20 px-5 py-3" />
+          <a :href="enlacePedido" target="_blank" rel="noopener"
+            class="mt-3 block w-full rounded-full bg-[#0b7a43] py-4 text-center font-semibold text-white">
+            Enviar pedido por WhatsApp
+          </a>
+          <button class="mt-3 w-full py-2 text-sm underline" @click="vaciar">Vaciar carrito</button>
+        </template>
+      </aside>
+    </div>
+  </Transition>
 
   <Transition name="modal">
     <div v-if="detalle" class="fixed inset-0 z-30 grid place-items-center bg-ciruela/70 p-5"
@@ -89,7 +157,10 @@ const enlace = computed(() => {
         <p class="my-2">{{ detalle.detalle }}</p>
         <p class="mb-2 text-sm"><strong>Para quién:</strong> {{ detalle.para }}</p>
         <p class="font-semibold">{{ precio(detalle.precio) }}</p>
-        <button class="mt-4 w-full rounded-full bg-ciruela py-3 text-nube" @click="detalle = null">Cerrar</button>
+        <button class="mt-4 w-full rounded-full bg-frambuesa py-3 text-nube" @click="cambiar(detalle.id, 1)">
+          Agregar al carrito{{ carrito[detalle.id] ? ` (${carrito[detalle.id]})` : '' }}
+        </button>
+        <button class="mt-2 w-full rounded-full bg-ciruela py-3 text-nube" @click="detalle = null">Cerrar</button>
       </div>
     </div>
   </Transition>
