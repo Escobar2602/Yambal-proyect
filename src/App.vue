@@ -8,7 +8,6 @@ const activa = ref('Todo')
 const visibles = computed(() => productos.filter(p => activa.value === 'Todo' || p.categoria === activa.value))
 const detalle = ref(null)
 
-// Carrito guardado en el navegador del comprador: { idProducto: cantidad }
 const leer = () => {
   try { return JSON.parse(localStorage.getItem('carrito')) || {} } catch { return {} }
 }
@@ -19,7 +18,10 @@ watch(carrito, v => {
   try { localStorage.setItem('carrito', JSON.stringify(v)) } catch {}
 }, { deep: true })
 
-const items = computed(() => productos.filter(p => carrito.value[p.id]).map(p => ({ ...p, cantidad: carrito.value[p.id] })))
+// Los agotados no entran en el pedido
+const items = computed(() => productos
+  .filter(p => carrito.value[p.id] && !p.agotado)
+  .map(p => ({ ...p, cantidad: carrito.value[p.id] })))
 const unidades = computed(() => items.value.reduce((s, p) => s + p.cantidad, 0))
 const total = computed(() => items.value.reduce((s, p) => s + p.precio * p.cantidad, 0))
 
@@ -74,14 +76,19 @@ const enlacePedido = computed(() => {
     <TransitionGroup name="lista" tag="div" class="relative grid grid-cols-2 gap-x-4 gap-y-10 lg:grid-cols-3">
       <article v-for="p in visibles" :key="p.id">
         <div v-reveal>
-          <button class="group block w-full" @click="detalle = p" :aria-label="`Ver ${p.nombre}`">
-            <Foto :archivo="p.foto" :alt="p.nombre" :completa="p.id === 5" class="aspect-[3/4] rounded-3xl" />
+          <button class="group relative block w-full" @click="detalle = p" :aria-label="`Ver ${p.nombre}`">
+            <Foto :archivo="p.foto" :alt="p.nombre" :completa="p.id === 5" class="aspect-[3/4] rounded-3xl"
+              :class="p.agotado ? 'opacity-50 grayscale' : ''" />
+            <span v-if="p.agotado"
+              class="absolute left-3 top-3 rounded-full bg-ciruela px-4 py-1 text-sm font-semibold text-nube">Agotado</span>
           </button>
           <h3 class="mt-3 font-titulo text-2xl">{{ p.nombre }}</h3>
           <p class="my-1 line-clamp-3 text-sm opacity-80">{{ p.detalle }}</p>
           <p class="text-sm">{{ precio(p.precio) }}</p>
 
-          <button v-if="!carrito[p.id]" @click="cambiar(p.id, 1)"
+          <button v-if="p.agotado" disabled
+            class="mt-2 rounded-full bg-petalo px-4 py-2 text-sm font-semibold opacity-50">Agotado</button>
+          <button v-else-if="!carrito[p.id]" @click="cambiar(p.id, 1)"
             class="mt-2 rounded-full bg-petalo px-4 py-2 text-sm font-semibold transition active:scale-90">Agregar</button>
           <div v-else class="mt-2 inline-flex items-center gap-3 rounded-full bg-frambuesa px-2 py-1 text-nube">
             <button class="h-8 w-8 text-xl" aria-label="Quitar uno" @click="cambiar(p.id, -1)">−</button>
@@ -157,8 +164,10 @@ const enlacePedido = computed(() => {
         <p class="my-2">{{ detalle.detalle }}</p>
         <p class="mb-2 text-sm"><strong>Para quién:</strong> {{ detalle.para }}</p>
         <p class="font-semibold">{{ precio(detalle.precio) }}</p>
-        <button class="mt-4 w-full rounded-full bg-frambuesa py-3 text-nube" @click="cambiar(detalle.id, 1)">
-          Agregar al carrito{{ carrito[detalle.id] ? ` (${carrito[detalle.id]})` : '' }}
+        <button :disabled="detalle.agotado"
+          class="mt-4 w-full rounded-full bg-frambuesa py-3 text-nube disabled:opacity-50"
+          @click="cambiar(detalle.id, 1)">
+          {{ detalle.agotado ? 'Agotado' : 'Agregar al carrito' }}{{ !detalle.agotado && carrito[detalle.id] ? ` (${carrito[detalle.id]})` : '' }}
         </button>
         <button class="mt-2 w-full rounded-full bg-ciruela py-3 text-nube" @click="detalle = null">Cerrar</button>
       </div>
