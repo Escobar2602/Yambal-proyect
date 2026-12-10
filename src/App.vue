@@ -53,8 +53,7 @@ const enlace = computed(() => {
       <article v-for="p in visibles" :key="p.id">
         <div v-reveal>
           <button class="group block w-full" @click="detalle = p" :aria-label="`Ver ${p.nombre}`">
-            <Foto :archivo="p.foto" :alt="p.nombre" class="aspect-[3/4] rounded-3xl"
-              :class="p.id === 5 ? '!object-contain !bg-white [&_img]:!object-contain' : ''" />
+            <Foto :archivo="p.foto" :alt="p.nombre" :completa="p.id === 5" class="aspect-[3/4] rounded-3xl" />
           </button>
           <h3 class="mt-3 font-titulo text-2xl">{{ p.nombre }}</h3>
           <p class="my-1 line-clamp-3 text-sm opacity-80">{{ p.detalle }}</p>
@@ -84,12 +83,13 @@ const enlace = computed(() => {
     <div v-if="detalle" class="fixed inset-0 z-30 grid place-items-center bg-ciruela/70 p-5"
       @click.self="detalle = null">
       <div class="max-h-full w-full max-w-sm overflow-auto rounded-3xl bg-nube p-5">
-        <Foto :key="detalle.id" :archivo="detalle.foto" :alt="detalle.nombre" class="aspect-square rounded-2xl" />
+        <Foto :key="detalle.id" :archivo="detalle.foto" :alt="detalle.nombre" :completa="detalle.id === 5"
+          class="aspect-square rounded-2xl" />
         <h3 class="mt-4 font-titulo text-3xl">{{ detalle.nombre }}</h3>
         <p class="my-2">{{ detalle.detalle }}</p>
         <p class="mb-2 text-sm"><strong>Para quién:</strong> {{ detalle.para }}</p>
-        <p class="font-semibold">{{ precio(detalle.precio) }}</p> <button
-          class="mt-4 w-full rounded-full bg-ciruela py-3 text-nube" @click="detalle = null">Cerrar</button>
+        <p class="font-semibold">{{ precio(detalle.precio) }}</p>
+        <button class="mt-4 w-full rounded-full bg-ciruela py-3 text-nube" @click="detalle = null">Cerrar</button>
       </div>
     </div>
   </Transition>
