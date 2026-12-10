@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { scroll-behavior: smooth; }
+body { @apply bg-nube text-ciruela font-texto; }
+
+.reveal { opacity: 0; translate: 0 40px; transition: opacity .8s, translate .8s; }
+.reveal.visible { opacity: 1; translate: 0 0; }
+
+.entra { animation: entra 1s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes entra { from { opacity: 0; transform: translateY(50px); } }
+.arco { animation: flota 6s ease-in-out infinite; }
+@keyframes flota { 50% { transform: translateY(-16px); } }
+.cinta { animation: cinta 22s linear infinite; }
+@keyframes cinta { to { transform: translateX(-50%); } }
+
+.lista-enter-active, .lista-leave-active, .lista-move { transition: all .5s; }
+.lista-enter-from, .lista-leave-to { opacity: 0; transform: scale(.85); }
+.lista-leave-active { position: absolute; visibility: hidden; }
+.modal-enter-active, .modal-leave-active { transition: all .35s; }
+.modal-enter-from, .modal-leave-to { opacity: 0; transform: translateY(30px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
